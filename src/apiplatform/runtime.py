@@ -197,6 +197,7 @@ class Platform:
     lifecycle: Lifecycle
     telemetry: Telemetry
     identity: IdentityClient
+    apps: dict[str, FastAPI]
 
     @property
     def loops(self) -> list[Loop]:
@@ -221,6 +222,17 @@ def build_platform(
     jobs_app = builder.jobs(identity_app, inference_app)
     inner = [app.state.lifecycle for app in (jobs_app, inference_app, identity_app, metering_app)]
     app = builder.gateway(identity_app, inference_app, jobs_app, metering_app, also=inner)
+    apps = {
+        "gateway": app,
+        "identity": identity_app,
+        "inference": inference_app,
+        "jobs": jobs_app,
+        "metering": metering_app,
+    }
     return Platform(
-        app, app.state.lifecycle, builder.telemetry, IdentityClient(builder.connect(identity_app))
+        app,
+        app.state.lifecycle,
+        builder.telemetry,
+        IdentityClient(builder.connect(identity_app)),
+        apps,
     )

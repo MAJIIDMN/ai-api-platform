@@ -12,7 +12,8 @@ import uvicorn
 from pydantic import ValidationError
 
 from apiplatform.core.telemetry import configure_logging
-from apiplatform.runtime import SERVICES, ConfigError, build_platform, build_service
+from apiplatform.core.tracing import configure_tracing
+from apiplatform.runtime import SERVICES, build_platform, build_service
 from apiplatform.settings import Settings
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help=__doc__)
@@ -29,15 +30,20 @@ def serve(
     """Run one service, or all of them in one process."""
     try:
         settings = Settings()
-        built = (
-            build_platform(settings).app if service == "all" else build_service(service, settings)
-        )
-    except ConfigError as e:
-        raise typer.BadParameter(str(e)) from e
+        if service == "all":
+            platform = build_platform(settings)
+            built, apps = platform.app, platform.apps
+        else:
+            built = build_service(service, settings)
+            apps = {service: built}
+        if settings.otel:
+            configure_tracing(apps)
     except ValidationError as e:
         # Not the whole error: it would print the value of a token that is too short.
         problems = "; ".join(f"{'.'.join(map(str, p['loc']))}: {p['msg']}" for p in e.errors())
         raise typer.BadParameter(f"invalid settings: {problems}") from e
+    except ValueError as e:  # a missing token, or a model config that is not safe to share
+        raise typer.BadParameter(str(e)) from e
     configure_logging(log_level.upper())
     uvicorn.run(built, host=host, port=port, log_level="warning", access_log=False)
 
