@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import httpx
 from fastapi import FastAPI
 from gatewaykit.config import load_config
 
@@ -29,6 +30,7 @@ from apiplatform.inference.relay import UsageRelay
 from apiplatform.inference.service import ModelService
 from apiplatform.jobs import app as jobs
 from apiplatform.jobs.store import JobStore
+from apiplatform.jobs.webhooks import WebhookSender
 from apiplatform.jobs.worker import JobWorker
 from apiplatform.limits import LimitStore
 from apiplatform.metering import app as metering
@@ -56,6 +58,7 @@ class _Builder:
     telemetry: Telemetry
     clock: Clock
     internal_token: str
+    webhook_transport: httpx.AsyncBaseTransport | None = None
 
     def _store(self, cls, name: str, **kwargs):
         synchronous = self.settings.sqlite_synchronous
@@ -96,7 +99,7 @@ class _Builder:
         closers = [sink.aclose, outbox.close]
         return inference.create_app(models, [relay], closers=closers, **self._common())
 
-    def jobs(self, inference_at: str | FastAPI) -> FastAPI:
+    def jobs(self, identity_at: str | FastAPI, inference_at: str | FastAPI) -> FastAPI:
         s = self.settings
         store = self._store(
             JobStore,
@@ -111,8 +114,18 @@ class _Builder:
         limits = self._store(LimitStore, "limits", clock=self.clock)
         model = InferenceClient(self.connect(inference_at, timeout_s=60.0))
         worker = JobWorker(store, model, limits, self.telemetry, concurrency=s.job_concurrency)
-        loops = [Loop("job-worker", worker.step)]
-        closers = [model.aclose, limits.close]
+        secrets_from = IdentityClient(self.connect(identity_at))
+        sender = WebhookSender(
+            store,
+            secrets_from,
+            self.telemetry,
+            timeout_s=s.webhook_timeout_s,
+            allow_private=s.allow_private_webhooks,
+            clock=self.clock,
+            transport=self.webhook_transport,
+        )
+        loops = [Loop("job-worker", worker.step), Loop("webhook-sender", sender.step)]
+        closers = [model.aclose, secrets_from.aclose, sender.aclose, limits.close]
         return jobs.create_app(store, loops, closers=closers, **self._common())
 
     def gateway(
@@ -151,6 +164,7 @@ class _Builder:
             lifecycle=lifecycle,
             max_body_bytes=s.max_body_bytes,
             key_cache_ttl_s=s.key_cache_ttl_s,
+            allow_private_webhooks=s.allow_private_webhooks,
             clock=self.clock,
         )
 
@@ -166,7 +180,7 @@ def build_service(name: str, settings: Settings) -> FastAPI:
         case "inference":
             return builder.inference(settings.metering_url)
         case "jobs":
-            return builder.jobs(settings.inference_url)
+            return builder.jobs(settings.identity_url, settings.inference_url)
         case "gateway":
             return builder.gateway(
                 settings.identity_url,
@@ -193,13 +207,18 @@ class Platform:
         await self.lifecycle.close()
 
 
-def build_platform(settings: Settings, *, clock: Clock = time.time) -> Platform:
+def build_platform(
+    settings: Settings,
+    *,
+    clock: Clock = time.time,
+    webhook_transport: httpx.AsyncBaseTransport | None = None,
+) -> Platform:
     """Every service in one process. Only the gateway is reachable; the rest is called in memory."""
-    builder = _Builder(settings, Telemetry(), clock, secrets.token_urlsafe(32))
+    builder = _Builder(settings, Telemetry(), clock, secrets.token_urlsafe(32), webhook_transport)
     identity_app = builder.identity()
     metering_app = builder.metering()
     inference_app = builder.inference(metering_app)
-    jobs_app = builder.jobs(inference_app)
+    jobs_app = builder.jobs(identity_app, inference_app)
     inner = [app.state.lifecycle for app in (jobs_app, inference_app, identity_app, metering_app)]
     app = builder.gateway(identity_app, inference_app, jobs_app, metering_app, also=inner)
     return Platform(

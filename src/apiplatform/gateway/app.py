@@ -43,6 +43,7 @@ from apiplatform.core.errors import ApiError, not_found
 from apiplatform.core.http import Lifecycle, bearer, create_service, require_token
 from apiplatform.core.telemetry import Telemetry
 from apiplatform.gateway.auth import Authenticator
+from apiplatform.jobs.egress import check_url
 from apiplatform.jobs.summarize import summary_request
 from apiplatform.limits import LimitStore
 
@@ -166,7 +167,7 @@ def _model_routes(edge: Edge, services: Services) -> APIRouter:
     return api
 
 
-def _job_routes(edge: Edge, services: Services) -> APIRouter:
+def _job_routes(edge: Edge, services: Services, allow_private_webhooks: bool) -> APIRouter:
     api = APIRouter(prefix="/v1", tags=["jobs"])
     Caller = Annotated[Principal, Depends(edge.needs(Scope.JOBS))]
 
@@ -181,6 +182,8 @@ def _job_routes(edge: Edge, services: Services) -> APIRouter:
         ] = None,
     ) -> Job:
         """Queue one summary per document. The whole job counts as one request."""
+        if body.webhook_url is not None:
+            check_url(body.webhook_url, allow_private=allow_private_webhooks)
         tokens = sum(
             most_tokens(
                 summary_request(body.model, text, body.max_tokens).messages, body.max_tokens
@@ -339,6 +342,7 @@ def create_app(
     lifecycle: Lifecycle,
     max_body_bytes: int,
     key_cache_ttl_s: float,
+    allow_private_webhooks: bool,
     clock: Callable[[], float],
 ) -> FastAPI:
     edge = Edge(
@@ -355,7 +359,7 @@ def create_app(
         summary="Chat, embeddings and batch jobs for many tenants, with limits and metering.",
     )
     app.include_router(_model_routes(edge, services))
-    app.include_router(_job_routes(edge, services))
+    app.include_router(_job_routes(edge, services, allow_private_webhooks))
     app.include_router(_usage_routes(edge, services, clock))
     app.include_router(_key_routes(edge, services))
     app.include_router(_admin_routes(services.identity, admin))

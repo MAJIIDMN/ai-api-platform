@@ -13,7 +13,7 @@ ROOT = Path(__file__).parent.parent
 
 
 class PlatformUnderTest:
-    def __init__(self, tmp_path, clock, **settings):
+    def __init__(self, tmp_path, clock, *, webhook_transport=None, **settings):
         self.settings = Settings(
             _env_file=None,
             **{
@@ -24,7 +24,9 @@ class PlatformUnderTest:
             },
         )
         self.clock = clock
-        self.platform = build_platform(self.settings, clock=clock)
+        self.platform = build_platform(
+            self.settings, clock=clock, webhook_transport=webhook_transport
+        )
         self.http = self.client()
 
     def client(self, token=None):
