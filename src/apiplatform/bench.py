@@ -27,6 +27,7 @@ from apiplatform.receiver import Receiver
 from apiplatform.smoke import wait_for
 
 MODEL_MS = 20
+QUIET_RPS, FLOOD_RPS = 10, 60
 UNLIMITED = {"requests_per_min": 1_000_000, "tokens_per_min": 100_000_000}
 QUOTA = {"monthly_tokens": 1_000_000_000}
 
@@ -225,17 +226,20 @@ async def _overhead(port: int, seconds: float, peak: float) -> dict[str, Any]:
 
 
 async def _neighbours(port: int, seconds: float) -> dict[str, Any]:
-    """The model takes 2 calls at a time, 100 a second. The flood alone asks for 120."""
-    quiet_rps, flood_rps = 10, 120
-    with platform_process(port=port, max_concurrency=2) as server:
+    """The model takes one call at a time, 50 a second at best. The flood alone asks for 60.
+
+    Kept this small because the client shares the machine: hundreds of open requests would slow the
+    client down and be counted as the platform's latency.
+    """
+    with platform_process(port=port, max_concurrency=1, max_queue=50) as server:
         quiet = Caller(server, server.tenant("quiet", **UNLIMITED, **QUOTA))
         limited = Caller(server, server.tenant("limited", requests_per_min=60, **QUOTA))
         free = Caller(server, server.tenant("free", **UNLIMITED, **QUOTA))
-        alone = await quiet.chat(quiet_rps, seconds)
+        alone = await quiet.chat(QUIET_RPS, seconds)
         rows: dict[str, Any] = {"alone": {"quiet": alone.summary()}}
         for name, noisy in (("flood_limited", limited), ("flood_unlimited", free)):
             other, flood = await asyncio.gather(
-                quiet.chat(quiet_rps, seconds), noisy.chat(flood_rps, seconds)
+                quiet.chat(QUIET_RPS, seconds), noisy.chat(FLOOD_RPS, seconds)
             )
             rows[name] = {"quiet": other.summary(), "noisy": flood.summary()}
         rows["accounts"] = {
@@ -276,11 +280,11 @@ def markdown(result: dict[str, Any]) -> str:
         (f"Model service directly, {peak:g} rps", over["direct"]),
         (f"Through the gateway, {peak:g} rps", over["gateway"]),
         (f"Through the gateway, {2 * peak:g} rps", over["gateway_double"]),
-        ("Quiet tenant alone, 10 rps", near["alone"]["quiet"]),
+        (f"Quiet tenant alone, {QUIET_RPS} rps", near["alone"]["quiet"]),
         ("Quiet tenant, limited flood beside it", near["flood_limited"]["quiet"]),
         ("Quiet tenant, unlimited flood beside it", near["flood_unlimited"]["quiet"]),
-        ("The limited flood, 120 rps", near["flood_limited"]["noisy"]),
-        ("The unlimited flood, 120 rps", near["flood_unlimited"]["noisy"]),
+        (f"The limited flood, {FLOOD_RPS} rps", near["flood_limited"]["noisy"]),
+        (f"The unlimited flood, {FLOOD_RPS} rps", near["flood_unlimited"]["noisy"]),
     ]
     for name, s in loads:
         names = ("requests", "ok", "limited", "other_errors", "p50_ms", "p95_ms")
