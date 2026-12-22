@@ -106,3 +106,103 @@ class Principal(Contract):
     key_id: str
     scopes: Scopes
     limits: Limits
+
+
+Prompt = Annotated[str, Field(max_length=200_000)]
+
+
+class ChatMessage(Contract):
+    role: Literal["system", "user", "assistant"]
+    content: Prompt
+
+
+class ChatRequest(Contract):
+    """The part of the OpenAI chat format whose cost can be bounded before the call.
+
+    Unknown fields are refused: `n` or `max_completion_tokens` would spend more than was reserved.
+    """
+
+    model: str = Field(max_length=200)
+    messages: list[ChatMessage] = Field(min_length=1, max_length=200)
+    max_tokens: int = Field(512, ge=1, le=8_192)
+    temperature: float | None = Field(None, ge=0, le=2)
+    stream: Literal[False] = Field(False, description="Streaming is not supported yet.")
+
+
+class TokenUsage(Contract):
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+
+
+class ChatChoice(Contract):
+    index: int = 0
+    message: ChatMessage
+    finish_reason: str | None
+
+
+class ChatResponse(Contract):
+    id: str
+    object: Literal["chat.completion"] = "chat.completion"
+    created: int
+    model: str
+    choices: list[ChatChoice]
+    usage: TokenUsage
+
+
+class EmbeddingRequest(Contract):
+    model: str = Field(max_length=200)
+    input: Prompt | Annotated[list[Prompt], Field(min_length=1, max_length=256)]
+
+    def texts(self) -> list[str]:
+        return [self.input] if isinstance(self.input, str) else self.input
+
+
+class Embedding(Contract):
+    object: Literal["embedding"] = "embedding"
+    index: int
+    embedding: list[float]
+
+
+class EmbeddingUsage(Contract):
+    prompt_tokens: int
+    total_tokens: int
+
+
+class EmbeddingResponse(Contract):
+    object: Literal["list"] = "list"
+    model: str
+    data: list[Embedding]
+    usage: EmbeddingUsage
+
+
+class Model(Contract):
+    id: str
+    object: Literal["model"] = "model"
+    owned_by: str = "ai-api-platform"
+
+
+class ModelList(Contract):
+    object: Literal["list"] = "list"
+    data: list[Model]
+
+
+class UsageEvent(Contract):
+    """One successful model call. `event_id` makes delivery safe to repeat."""
+
+    event_id: str
+    tenant_id: str
+    kind: Literal["chat", "embeddings"]
+    model: str
+    prompt_tokens: int = Field(ge=0)
+    completion_tokens: int = Field(ge=0)
+    occurred_at: datetime
+
+
+class UsageBatch(Contract):
+    events: list[UsageEvent] = Field(max_length=1_000)
+
+
+class IngestResult(Contract):
+    accepted: int
+    duplicates: int

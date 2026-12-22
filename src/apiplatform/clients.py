@@ -10,8 +10,13 @@ from pydantic import BaseModel, TypeAdapter
 
 from apiplatform.contracts import (
     ApiKey,
+    ChatRequest,
+    ChatResponse,
     CreatedKey,
     CreatedTenant,
+    EmbeddingRequest,
+    EmbeddingResponse,
+    ModelList,
     NewKey,
     NewTenant,
     NewUser,
@@ -24,7 +29,7 @@ from apiplatform.contracts import (
     WebhookSecret,
 )
 from apiplatform.core.errors import ApiError, unavailable
-from apiplatform.core.http import INTERNAL_AUTH
+from apiplatform.core.http import INTERNAL_AUTH, TENANT, USAGE_ID
 
 T = TypeVar("T")
 
@@ -135,3 +140,24 @@ class IdentityClient(_Client):
     async def revoke_key(self, tenant_id: str, key_id: str) -> ApiKey:
         path = f"/internal/tenants/{tenant_id}/keys/{key_id}"
         return await self._call("DELETE", path, ApiKey)
+
+
+class InferenceClient(_Client):
+    """`usage_id` names the usage event: repeat it when retrying work that must be billed once."""
+
+    service = "inference"
+
+    async def chat(self, request: ChatRequest, *, tenant_id: str, usage_id: str) -> ChatResponse:
+        headers = {TENANT: tenant_id, USAGE_ID: usage_id}
+        return await self._call("POST", "/internal/chat", ChatResponse, request, headers=headers)
+
+    async def embed(
+        self, request: EmbeddingRequest, *, tenant_id: str, usage_id: str
+    ) -> EmbeddingResponse:
+        headers = {TENANT: tenant_id, USAGE_ID: usage_id}
+        return await self._call(
+            "POST", "/internal/embeddings", EmbeddingResponse, request, headers=headers
+        )
+
+    async def models(self) -> ModelList:
+        return await self._call("GET", "/internal/models", ModelList)

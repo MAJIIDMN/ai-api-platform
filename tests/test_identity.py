@@ -153,7 +153,7 @@ async def test_the_client_speaks_the_whole_http_api(app):
 
 @pytest.mark.anyio
 async def test_the_http_api_needs_the_internal_token(app):
-    stranger = IdentityClient(connect(app, internal_token="something-else"))
+    stranger = IdentityClient(connect(app, internal_token="another-test-token"))
     with pytest.raises(ApiError) as e:
         await stranger.create_tenant(NewTenant(name="Mallory"))
     assert e.value.status == 503, "a platform fault, not the caller's key"
