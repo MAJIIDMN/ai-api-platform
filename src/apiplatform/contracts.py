@@ -206,3 +206,24 @@ class UsageBatch(Contract):
 class IngestResult(Contract):
     accepted: int
     duplicates: int
+
+
+class UsageTotals(Contract):
+    requests: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+class UsageHour(UsageTotals):
+    hour: datetime = Field(description="Start of the hour, UTC.")
+    kind: Literal["chat", "embeddings"]
+    model: str
+
+
+class UsageReport(Contract):
+    tenant_id: str
+    start: datetime
+    end: datetime
+    totals: UsageTotals
+    hours: list[UsageHour]

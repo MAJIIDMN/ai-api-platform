@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, TypeVar
 
 import httpx
@@ -16,6 +17,7 @@ from apiplatform.contracts import (
     CreatedTenant,
     EmbeddingRequest,
     EmbeddingResponse,
+    IngestResult,
     ModelList,
     NewKey,
     NewTenant,
@@ -24,6 +26,8 @@ from apiplatform.contracts import (
     RotateKey,
     Tenant,
     TenantUpdate,
+    UsageBatch,
+    UsageReport,
     User,
     VerifyKey,
     WebhookSecret,
@@ -161,3 +165,14 @@ class InferenceClient(_Client):
 
     async def models(self) -> ModelList:
         return await self._call("GET", "/internal/models", ModelList)
+
+
+class MeteringClient(_Client):
+    service = "metering"
+
+    async def ingest(self, batch: UsageBatch) -> IngestResult:
+        return await self._call("POST", "/internal/events", IngestResult, batch)
+
+    async def report(self, tenant_id: str, start: datetime, end: datetime) -> UsageReport:
+        params = {"start": start.isoformat(), "end": end.isoformat()}
+        return await self._call("GET", f"/internal/usage/{tenant_id}", UsageReport, params=params)
