@@ -1,7 +1,7 @@
 [project]
 name = "ai-api-platform"
 version = "0.1.0"
-description = "A multi-tenant AI API: hashed keys, shared rate limits and quotas, async jobs with signed webhooks, exact token metering."
+description = "Multi-tenant AI API: hashed keys, shared rate limits and quotas, async jobs with signed webhooks, exact token metering."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
