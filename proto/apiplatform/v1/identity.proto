@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package apiplatform.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service Identity {
+  // UNAUTHENTICATED for a key that does not work, PERMISSION_DENIED for a suspended tenant.
+  rpc Verify(VerifyKey) returns (Principal);
+  rpc CreateTenant(NewTenant) returns (CreatedTenant);
+  rpc GetWebhookSecret(TenantQuery) returns (WebhookSecret);
+}
+
+message TenantQuery {
+  string tenant_id = 1;
+}
+
+message Limits {
+  int64 requests_per_min = 1;
+  int64 tokens_per_min = 2;
+  int64 monthly_tokens = 3;
+}
+
+message VerifyKey {
+  string key = 1;
+}
+
+message Principal {
+  string tenant_id = 1;
+  string key_id = 2;
+  repeated string scopes = 3;
+  Limits limits = 4;
+}
+
+message NewTenant {
+  string name = 1;
+  Limits limits = 2;
+}
+
+message CreatedTenant {
+  string id = 1;
+  string name = 2;
+  string status = 3;
+  Limits limits = 4;
+  google.protobuf.Timestamp created_at = 5;
+  string webhook_secret = 6;
+}
+
+message WebhookSecret {
+  string webhook_secret = 1;
+}

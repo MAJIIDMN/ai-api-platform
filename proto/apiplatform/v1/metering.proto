@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package apiplatform.v1;
+
+import "google/protobuf/timestamp.proto";
+
+service Metering {
+  // Safe to repeat: an event_id that is already stored counts as a duplicate.
+  rpc Ingest(UsageBatch) returns (IngestResult);
+  rpc GetUsage(UsageQuery) returns (UsageReport);
+}
+
+message UsageEvent {
+  string event_id = 1;
+  string tenant_id = 2;
+  string kind = 3;
+  string model = 4;
+  int64 prompt_tokens = 5;
+  int64 completion_tokens = 6;
+  google.protobuf.Timestamp occurred_at = 7;
+}
+
+message UsageBatch {
+  repeated UsageEvent events = 1;
+}
+
+message IngestResult {
+  int32 accepted = 1;
+  int32 duplicates = 2;
+}
+
+message UsageQuery {
+  string tenant_id = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+}
+
+message UsageTotals {
+  int64 requests = 1;
+  int64 prompt_tokens = 2;
+  int64 completion_tokens = 3;
+  int64 total_tokens = 4;
+}
+
+message UsageHour {
+  int64 requests = 1;
+  int64 prompt_tokens = 2;
+  int64 completion_tokens = 3;
+  int64 total_tokens = 4;
+  google.protobuf.Timestamp hour = 5;
+  string kind = 6;
+  string model = 7;
+}
+
+message UsageReport {
+  string tenant_id = 1;
+  google.protobuf.Timestamp start = 2;
+  google.protobuf.Timestamp end = 3;
+  UsageTotals totals = 4;
+  repeated UsageHour hours = 5;
+}

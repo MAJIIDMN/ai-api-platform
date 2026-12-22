@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package apiplatform.v1;
+
+import "apiplatform/v1/inference.proto";
+import "google/protobuf/timestamp.proto";
+
+service Jobs {
+  // Returns the earlier job when `idempotency_key` was used before; compare the ids.
+  rpc Submit(SubmitJob) returns (Job);
+  rpc Get(JobQuery) returns (Job);
+}
+
+message JobQuery {
+  string tenant_id = 1;
+  string job_id = 2;
+}
+
+message SubmitJob {
+  string type = 1;
+  string model = 2;
+  repeated string documents = 3;
+  int32 max_tokens = 4;
+  optional string webhook_url = 5;
+  string id = 6;
+  string tenant_id = 7;
+  optional string idempotency_key = 8;
+}
+
+message JobItem {
+  int32 index = 1;
+  string state = 2;
+  int32 attempts = 3;
+  optional string output = 4;
+  optional string error = 5;
+}
+
+message WebhookStatus {
+  string id = 1;
+  string url = 2;
+  string state = 3;
+  int32 attempts = 4;
+  optional string last_error = 5;
+}
+
+message Job {
+  string id = 1;
+  string type = 2;
+  string state = 3;
+  string model = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp finished_at = 6;
+  TokenUsage usage = 7;
+  repeated JobItem items = 8;
+  WebhookStatus webhook = 9;
+}
