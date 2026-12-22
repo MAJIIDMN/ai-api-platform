@@ -1,0 +1,61 @@
+# The split deployment on Postgres. Written for review and not run yet: see README, Limitations.
+# Needs APIPLATFORM_ADMIN_TOKEN, APIPLATFORM_INTERNAL_TOKEN and POSTGRES_PASSWORD in .env.
+
+x-service: &service
+  build: .
+  image: ai-api-platform
+  restart: unless-stopped
+  environment: &environment
+    APIPLATFORM_DATABASE_URL: postgresql+psycopg://postgres:${POSTGRES_PASSWORD:?}@postgres/{name}
+    APIPLATFORM_INTERNAL_TOKEN: ${APIPLATFORM_INTERNAL_TOKEN:?}
+    APIPLATFORM_IDENTITY_URL: http://identity:8080
+    APIPLATFORM_INFERENCE_URL: http://inference:8080
+    APIPLATFORM_JOBS_URL: http://jobs:8080
+    APIPLATFORM_METERING_URL: http://metering:8080
+  depends_on:
+    postgres: {condition: service_healthy}
+
+services:
+  gateway:
+    <<: *service
+    command: [gateway, --host, 0.0.0.0, --port, "8080"]
+    environment:
+      <<: *environment
+      APIPLATFORM_ADMIN_TOKEN: ${APIPLATFORM_ADMIN_TOKEN:?}
+    ports: ["127.0.0.1:18080:8080"]
+
+  identity:
+    <<: *service
+    command: [identity, --host, 0.0.0.0, --port, "8080"]
+
+  inference:
+    <<: *service
+    command: [inference, --host, 0.0.0.0, --port, "8080"]
+
+  jobs:
+    <<: *service
+    command: [jobs, --host, 0.0.0.0, --port, "8080"]
+
+  metering:
+    <<: *service
+    command: [metering, --host, 0.0.0.0, --port, "8080"]
+
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/create-databases.sql:/docker-entrypoint-initdb.d/create-databases.sql:ro
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, limits]
+      interval: 2s
+      retries: 30
+
+  # No code uses Redis yet; it is the planned home of the rate limits (docs/adr/0003).
+  redis:
+    image: redis:8
+    profiles: [next]
+
+volumes:
+  postgres:
