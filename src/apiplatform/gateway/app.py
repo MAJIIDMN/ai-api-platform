@@ -9,10 +9,10 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request, Response
+from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
 from gatewaykit.core.schemas import estimate_tokens
 
-from apiplatform.clients import IdentityClient, InferenceClient, MeteringClient
+from apiplatform.clients import IdentityClient, InferenceClient, JobsClient, MeteringClient
 from apiplatform.contracts import (
     ApiKey,
     ChatMessage,
@@ -22,7 +22,9 @@ from apiplatform.contracts import (
     CreatedTenant,
     EmbeddingRequest,
     EmbeddingResponse,
+    Job,
     ModelList,
+    NewJob,
     NewKey,
     NewTenant,
     NewUser,
@@ -30,6 +32,7 @@ from apiplatform.contracts import (
     QuotaStatus,
     RotateKey,
     Scope,
+    SubmitJob,
     Tenant,
     TenantUpdate,
     TenantUsage,
@@ -40,11 +43,16 @@ from apiplatform.core.errors import ApiError, not_found
 from apiplatform.core.http import Lifecycle, bearer, create_service, require_token
 from apiplatform.core.telemetry import Telemetry
 from apiplatform.gateway.auth import Authenticator
+from apiplatform.jobs.summarize import summary_request
 from apiplatform.limits import LimitStore
 
 # Ids go into internal URLs, so nothing but the shape we issue is let through.
 KeyId = Annotated[str, Path(pattern=r"^key_[0-9a-f]{32}$")]
+JobId = Annotated[str, Path(pattern=r"^job_[0-9a-f]{32}$")]
 TenantId = Annotated[str, Path(pattern=r"^ten_[0-9a-f]{32}$")]
+
+
+JOB_RESERVATION_S = 7 * 86_400.0
 
 
 @dataclass
@@ -115,6 +123,7 @@ def most_tokens(messages: list[ChatMessage], max_tokens: int) -> int:
 class Services:
     identity: IdentityClient
     inference: InferenceClient
+    jobs: JobsClient
     metering: MeteringClient
 
 
@@ -153,6 +162,65 @@ def _model_routes(edge: Edge, services: Services) -> APIRouter:
     @api.get("/models")
     async def list_models(_: Annotated[Principal, Depends(edge.needs())]) -> ModelList:
         return await services.inference.models()
+
+    return api
+
+
+def _job_routes(edge: Edge, services: Services) -> APIRouter:
+    api = APIRouter(prefix="/v1", tags=["jobs"])
+    Caller = Annotated[Principal, Depends(edge.needs(Scope.JOBS))]
+
+    @api.post("/jobs", status_code=202, responses={200: {"description": "Repeated call"}})
+    async def create_job(
+        body: NewJob,
+        response: Response,
+        caller: Caller,
+        idempotency_key: Annotated[
+            str | None,
+            Header(max_length=200, description="Repeat it to get the first job back (200)."),
+        ] = None,
+    ) -> Job:
+        """Queue one summary per document. The whole job counts as one request."""
+        tokens = sum(
+            most_tokens(
+                summary_request(body.model, text, body.max_tokens).messages, body.max_tokens
+            )
+            for text in body.documents
+        )
+        job_id = f"job_{uuid.uuid4().hex}"
+        headers = await edge.admit(job_id, caller, tokens, burst=False, ttl_s=JOB_RESERVATION_S)
+        held = True
+        try:
+            job = await services.jobs.submit(
+                SubmitJob(
+                    **body.model_dump(),
+                    id=job_id,
+                    tenant_id=caller.tenant_id,
+                    idempotency_key=idempotency_key,
+                )
+            )
+            held = job.id == job_id
+        except ApiError as e:
+            # Without an answer the job may still exist, so its reservation has to stay.
+            held = e.status == 504
+            raise
+        finally:
+            if not held:
+                await asyncio.to_thread(edge.limits.settle, job_id, 0)
+        response.status_code = 202 if held else 200
+        response.headers.update(headers)
+        return job
+
+    @api.get("/jobs")
+    async def list_jobs(
+        caller: Caller, limit: Annotated[int, Query(ge=1, le=100)] = 20
+    ) -> list[Job]:
+        """The newest jobs first."""
+        return await services.jobs.recent(caller.tenant_id, limit)
+
+    @api.get("/jobs/{job_id}")
+    async def get_job(job_id: JobId, caller: Caller) -> Job:
+        return await services.jobs.get(caller.tenant_id, job_id)
 
     return api
 
@@ -287,6 +355,7 @@ def create_app(
         summary="Chat, embeddings and batch jobs for many tenants, with limits and metering.",
     )
     app.include_router(_model_routes(edge, services))
+    app.include_router(_job_routes(edge, services))
     app.include_router(_usage_routes(edge, services, clock))
     app.include_router(_key_routes(edge, services))
     app.include_router(_admin_routes(services.identity, admin))

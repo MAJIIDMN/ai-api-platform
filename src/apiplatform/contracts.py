@@ -238,3 +238,53 @@ class QuotaStatus(Contract):
 
 class TenantUsage(UsageReport):
     quota: QuotaStatus
+
+
+Document = Annotated[str, Field(min_length=1, max_length=50_000)]
+
+
+class NewJob(Contract):
+    type: Literal["summarize"] = "summarize"
+    model: str = Field(max_length=200)
+    documents: list[Document] = Field(min_length=1, max_length=100)
+    max_tokens: int = Field(64, ge=1, le=1_024, description="Per summary.")
+    webhook_url: str | None = Field(
+        None, max_length=2_000, description="Called once the job has ended. Needs https."
+    )
+
+
+class SubmitJob(NewJob):
+    id: str
+    tenant_id: str
+    idempotency_key: str | None
+
+
+JobState = Literal["queued", "running", "succeeded", "failed"]
+
+
+class JobItem(Contract):
+    index: int
+    state: Literal["queued", "running", "done", "failed"]
+    attempts: int
+    output: str | None
+    error: str | None
+
+
+class WebhookStatus(Contract):
+    id: str
+    url: str
+    state: Literal["pending", "delivered", "failed"]
+    attempts: int
+    last_error: str | None
+
+
+class Job(Contract):
+    id: str
+    type: Literal["summarize"]
+    state: JobState = Field(description="`failed` when at least one document failed for good.")
+    model: str
+    created_at: datetime
+    finished_at: datetime | None
+    usage: TokenUsage
+    items: list[JobItem]
+    webhook: WebhookStatus | None

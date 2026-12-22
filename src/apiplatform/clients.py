@@ -18,12 +18,14 @@ from apiplatform.contracts import (
     EmbeddingRequest,
     EmbeddingResponse,
     IngestResult,
+    Job,
     ModelList,
     NewKey,
     NewTenant,
     NewUser,
     Principal,
     RotateKey,
+    SubmitJob,
     Tenant,
     TenantUpdate,
     UsageBatch,
@@ -78,15 +80,16 @@ class _Client:
             response = await self._http.request(
                 method, path, content=content, headers=headers, params=params
             )
-        except httpx.TimeoutException as e:
+        except (httpx.ConnectError, httpx.ConnectTimeout) as e:
+            raise unavailable(f"The {self.service} service cannot be reached.") from e
+        except httpx.TransportError as e:
+            # The request was sent, so the work may have been done all the same.
             raise ApiError(
                 504,
                 f"The {self.service} service did not answer in time.",
                 type="service_unavailable",
                 code="upstream_timeout",
             ) from e
-        except httpx.TransportError as e:
-            raise unavailable(f"The {self.service} service cannot be reached.") from e
         if response.is_success:
             return TypeAdapter(returns).validate_json(response.content)
         raise self._error(response)
@@ -178,3 +181,17 @@ class MeteringClient(_Client):
     async def report(self, tenant_id: str, start: datetime, end: datetime) -> UsageReport:
         params = {"start": start.isoformat(), "end": end.isoformat()}
         return await self._call("GET", f"/internal/usage/{tenant_id}", UsageReport, params=params)
+
+
+class JobsClient(_Client):
+    service = "jobs"
+
+    async def submit(self, job: SubmitJob) -> Job:
+        return await self._call("POST", "/internal/jobs", Job, job)
+
+    async def recent(self, tenant_id: str, limit: int) -> list[Job]:
+        headers, params = {TENANT: tenant_id}, {"limit": limit}
+        return await self._call("GET", "/internal/jobs", list[Job], headers=headers, params=params)
+
+    async def get(self, tenant_id: str, job_id: str) -> Job:
+        return await self._call("GET", f"/internal/jobs/{job_id}", Job, headers={TENANT: tenant_id})

@@ -10,7 +10,13 @@ from dataclasses import dataclass
 from fastapi import FastAPI
 from gatewaykit.config import load_config
 
-from apiplatform.clients import IdentityClient, InferenceClient, MeteringClient, connect
+from apiplatform.clients import (
+    IdentityClient,
+    InferenceClient,
+    JobsClient,
+    MeteringClient,
+    connect,
+)
 from apiplatform.core.background import Loop
 from apiplatform.core.http import Lifecycle
 from apiplatform.core.telemetry import Telemetry
@@ -21,12 +27,15 @@ from apiplatform.inference import app as inference
 from apiplatform.inference.outbox import Outbox
 from apiplatform.inference.relay import UsageRelay
 from apiplatform.inference.service import ModelService
+from apiplatform.jobs import app as jobs
+from apiplatform.jobs.store import JobStore
+from apiplatform.jobs.worker import JobWorker
 from apiplatform.limits import LimitStore
 from apiplatform.metering import app as metering
 from apiplatform.metering.store import MeteringStore
 from apiplatform.settings import Settings
 
-SERVICES = ("gateway", "identity", "inference", "metering")
+SERVICES = ("gateway", "identity", "inference", "jobs", "metering")
 Clock = Callable[[], float]
 
 
@@ -87,10 +96,30 @@ class _Builder:
         closers = [sink.aclose, outbox.close]
         return inference.create_app(models, [relay], closers=closers, **self._common())
 
+    def jobs(self, inference_at: str | FastAPI) -> FastAPI:
+        s = self.settings
+        store = self._store(
+            JobStore,
+            "jobs",
+            clock=self.clock,
+            max_attempts=s.job_max_attempts,
+            backoff_s=s.job_backoff_s,
+            lease_s=s.job_lease_s,
+            webhook_max_attempts=s.webhook_max_attempts,
+            webhook_backoff_s=s.webhook_backoff_s,
+        )
+        limits = self._store(LimitStore, "limits", clock=self.clock)
+        model = InferenceClient(self.connect(inference_at, timeout_s=60.0))
+        worker = JobWorker(store, model, limits, self.telemetry, concurrency=s.job_concurrency)
+        loops = [Loop("job-worker", worker.step)]
+        closers = [model.aclose, limits.close]
+        return jobs.create_app(store, loops, closers=closers, **self._common())
+
     def gateway(
         self,
         identity_at: str | FastAPI,
         inference_at: str | FastAPI,
+        jobs_at: str | FastAPI,
         metering_at: str | FastAPI,
         also: list[Lifecycle] | None = None,
     ) -> FastAPI:
@@ -99,12 +128,14 @@ class _Builder:
         services = gateway.Services(
             identity=IdentityClient(self.connect(identity_at)),
             inference=InferenceClient(self.connect(inference_at, timeout_s=60.0)),
+            jobs=JobsClient(self.connect(jobs_at)),
             metering=MeteringClient(self.connect(metering_at)),
         )
         lifecycle = Lifecycle(
             closers=[
                 services.identity.aclose,
                 services.inference.aclose,
+                services.jobs.aclose,
                 services.metering.aclose,
                 limits.close,
             ]
@@ -134,9 +165,14 @@ def build_service(name: str, settings: Settings) -> FastAPI:
             return builder.metering()
         case "inference":
             return builder.inference(settings.metering_url)
+        case "jobs":
+            return builder.jobs(settings.inference_url)
         case "gateway":
             return builder.gateway(
-                settings.identity_url, settings.inference_url, settings.metering_url
+                settings.identity_url,
+                settings.inference_url,
+                settings.jobs_url,
+                settings.metering_url,
             )
     raise ConfigError(f"unknown service {name!r}; choose from {', '.join(SERVICES)}")
 
@@ -163,8 +199,9 @@ def build_platform(settings: Settings, *, clock: Clock = time.time) -> Platform:
     identity_app = builder.identity()
     metering_app = builder.metering()
     inference_app = builder.inference(metering_app)
-    inner = [app.state.lifecycle for app in (inference_app, identity_app, metering_app)]
-    app = builder.gateway(identity_app, inference_app, metering_app, also=inner)
+    jobs_app = builder.jobs(inference_app)
+    inner = [app.state.lifecycle for app in (jobs_app, inference_app, identity_app, metering_app)]
+    app = builder.gateway(identity_app, inference_app, jobs_app, metering_app, also=inner)
     return Platform(
         app, app.state.lifecycle, builder.telemetry, IdentityClient(builder.connect(identity_app))
     )
