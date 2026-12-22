@@ -78,6 +78,7 @@ tenants.
 | Spending more than was reserved with `n` or similar fields | unknown fields are refused | `test_fields_that_would_escape_the_reservation_are_refused` |
 | Exhausting memory with a large body | 1 MB limit, counted while reading, so chunked bodies are covered | `test_large_bodies_are_refused_with_or_without_a_length` |
 | Burning CPU with wrong keys | unknown prefixes cost no hash; two hashes at a time, 100 waiting | `test_wrong_keys_are_refused` for the result; the CPU cost is not measured |
+| Growing memory with repeated wrong keys or made-up HTTP methods | refusals keep no traceback, and unknown methods share one metric label | `test_a_refused_key_does_not_pile_up_stack_frames`, `test_a_wrong_token_does_not_pile_up_stack_frames`, `test_made_up_methods_share_one_metric` |
 | Reading `/metrics`, which names tenants | needs the admin token | `test_admin_and_metrics_need_the_admin_token` |
 
 ### S2 Inference and metering

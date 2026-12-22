@@ -387,7 +387,7 @@ def create_app(
         Authenticator(services.identity, ttl_s=key_cache_ttl_s, clock=clock), limits, telemetry
     )
     admin = require_token(
-        admin_token, bearer, unauthorized("Send the admin token as a bearer token.")
+        admin_token, bearer, lambda: unauthorized("Send the admin token as a bearer token.")
     )
     app = create_service(
         "gateway",

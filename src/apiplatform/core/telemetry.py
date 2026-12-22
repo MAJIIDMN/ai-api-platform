@@ -9,6 +9,7 @@ import time
 from prometheus_client import CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 
 CONTENT_TYPE = "text/plain; version=0.0.4; charset=utf-8"
+_METHODS = {"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
 _STANDARD = set(logging.makeLogRecord({}).__dict__) | {"message", "asctime", "taskName"}
 
 
@@ -94,7 +95,9 @@ class Telemetry:
         started: float,
     ) -> None:
         seconds = time.perf_counter() - started
-        self.requests.labels(service, route, method, str(status), tenant).inc()
+        # Callers can make up methods, and each new label value stays in memory.
+        known = method if method in _METHODS else "other"
+        self.requests.labels(service, route, known, str(status), tenant).inc()
         self.latency.labels(service, route).observe(seconds)
         self.access_log.info(
             "request",

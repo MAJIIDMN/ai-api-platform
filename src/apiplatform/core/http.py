@@ -67,21 +67,28 @@ def bearer(request: Request) -> str | None:
     return value.strip() or None if scheme.lower() == "bearer" else None
 
 
-def require_token(token: str, read: Callable[[Request], str | None], refusal: ApiError):
-    """A dependency that compares a shared secret in constant time."""
+def require_token(
+    token: str, read: Callable[[Request], str | None], refusal: Callable[[], ApiError]
+):
+    """A dependency that compares a shared secret in constant time.
+
+    `refusal` makes a new error each time: one that is raised again keeps every earlier traceback.
+    """
 
     def check(request: Request) -> None:
         given = read(request) or ""
         if not hmac.compare_digest(given.encode(), token.encode()):
-            raise refusal
+            raise refusal()
 
     return check
 
 
 def require_internal(token: str):
-    refusal = ApiError(
-        401, "Missing or wrong internal token.", type="authentication_error", code=NOT_INTERNAL
-    )
+    def refusal() -> ApiError:
+        return ApiError(
+            401, "Missing or wrong internal token.", type="authentication_error", code=NOT_INTERNAL
+        )
+
     return require_token(token, lambda r: r.headers.get(INTERNAL_AUTH), refusal)
 
 

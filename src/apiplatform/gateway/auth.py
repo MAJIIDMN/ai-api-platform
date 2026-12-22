@@ -39,6 +39,11 @@ class _Memory(Generic[T]):
             del self._entries[digest]
 
 
+def _copy(e: ApiError) -> ApiError:
+    """The same refusal without its traceback, which would keep the request in memory."""
+    return ApiError(e.status, e.message, type=e.type, code=e.code, headers=e.headers)
+
+
 class Authenticator:
     """Remembers accepted and refused keys for `ttl_s`, under their SHA-256, never the key itself.
 
@@ -56,7 +61,7 @@ class Authenticator:
             raise unauthorized("Send a valid API key as `Authorization: Bearer <key>`.")
         digest = hashlib.sha256(key.encode()).hexdigest()
         if refusal := self._refused.get(digest):
-            raise refusal
+            raise _copy(refusal)
         return self._accepted.get(digest) or await self._verify(digest, key)
 
     def forget(self, key_id: str) -> None:
@@ -74,7 +79,7 @@ class Authenticator:
             principal = await asyncio.shield(task)
         except ApiError as e:
             if e.status in (401, 403):  # anything else says nothing about the key
-                self._refused.put(digest, e)
+                self._refused.put(digest, _copy(e))
             raise
         self._accepted.put(digest, principal)
         return principal
