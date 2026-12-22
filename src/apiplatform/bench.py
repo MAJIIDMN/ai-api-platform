@@ -44,6 +44,7 @@ class Load:
     latencies_ms: list[float] = field(default_factory=list)
     statuses: Counter[int] = field(default_factory=Counter)
     tokens: int = 0
+    client_stall_ms: float = 0.0
 
     def summary(self) -> dict[str, Any]:
         total = sum(self.statuses.values())
@@ -54,6 +55,7 @@ class Load:
             "other_errors": total - self.statuses[200] - self.statuses[429],
             "p50_ms": round(percentile(self.latencies_ms, 0.50), 1),
             "p95_ms": round(percentile(self.latencies_ms, 0.95), 1),
+            "client_stall_ms": round(self.client_stall_ms, 1),
         }
 
 
@@ -74,7 +76,17 @@ async def open_loop(send: Send, rps: float, seconds: float) -> Load:
         if status == 200:
             load.tokens += response.json()["usage"]["total_tokens"]
 
+    async def watch_client() -> None:
+        """How late this process wakes up. A long stall here means the machine was busy, not us."""
+        while True:
+            before = time.perf_counter()
+            await asyncio.sleep(0.05)
+            late = (time.perf_counter() - before - 0.05) * 1000
+            load.client_stall_ms = max(load.client_stall_ms, late)
+
+    watcher = asyncio.create_task(watch_client())
     await asyncio.gather(*(one(i) for i in range(int(rps * seconds))))
+    watcher.cancel()
     return load
 
 
@@ -255,7 +267,10 @@ def run(out: Path, port: int = 18120, seconds: float = 8.0, peak: float = 20.0) 
 
 def markdown(result: dict[str, Any]) -> str:
     over, near = result["overhead"], result["neighbours"]
-    rows = ["| Load | Requests | OK | 429 | Other errors | p50 ms | p95 ms |", "|---" * 7 + "|"]
+    rows = [
+        "| Load | Requests | OK | 429 | 503 or lost | p50 ms | p95 ms | Client stall ms |",
+        "|---" * 8 + "|",
+    ]
     peak = result["expected_peak_rps"]
     loads = [
         (f"Model service directly, {peak:g} rps", over["direct"]),
@@ -268,7 +283,8 @@ def markdown(result: dict[str, Any]) -> str:
         ("The unlimited flood, 120 rps", near["flood_unlimited"]["noisy"]),
     ]
     for name, s in loads:
-        cells = (s["requests"], s["ok"], s["limited"], s["other_errors"], s["p50_ms"], s["p95_ms"])
+        names = ("requests", "ok", "limited", "other_errors", "p50_ms", "p95_ms")
+        cells = [s[name] for name in (*names, "client_stall_ms")]
         rows.append(f"| {name} | " + " | ".join(map(str, cells)) + " |")
     b, w = over["burst"], over["webhooks"]
     accounts = [*over["accounts"].values(), *near["accounts"].values()]
@@ -279,7 +295,7 @@ def markdown(result: dict[str, Any]) -> str:
         [
             *rows,
             "",
-            f"overhead: p50 +{over['overhead_p50_ms']} ms, p95 +{over['overhead_p95_ms']} ms",
+            f"overhead: p50 {over['overhead_p50_ms']:+} ms, p95 {over['overhead_p95_ms']:+} ms",
             f"burst: {b['ok']} of {b['requests']} allowed at {b['limit_per_min']}/min, "
             f"at most {b['allowed_at_most']} expected",
             f"tokens: reported {reported}, metered {metered}, quota {quota}",
