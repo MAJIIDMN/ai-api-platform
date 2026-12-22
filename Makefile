@@ -30,7 +30,7 @@ openapi:          ## regenerate docs/openapi.json
 smoke:            ## start the platform on 127.0.0.1:18110, walk one tenant through it, stop it
 	timeout 120 $(RUN) apiplatform smoke
 
-bench:            ## load, isolation and accuracy on this machine, about a minute -> reports/bench.json
+bench:            ## load, isolation and accuracy on this machine, about a minute -> runs/bench.json
 	timeout 240 $(RUN) apiplatform bench
 
 serve:            ## all services in one process on 127.0.0.1:$(PORT); needs APIPLATFORM_ADMIN_TOKEN

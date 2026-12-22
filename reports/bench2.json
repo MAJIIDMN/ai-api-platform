@@ -1,0 +1,144 @@
+{
+  "date": "2026-12-22T19:34:13+00:00",
+  "machine": {
+    "cpus": 2,
+    "ram_mib": 836,
+    "python": "3.12.3"
+  },
+  "model_ms": 20,
+  "seconds_per_load": 8.0,
+  "expected_peak_rps": 20.0,
+  "overhead": {
+    "direct": {
+      "requests": 160,
+      "ok": 160,
+      "limited": 0,
+      "other_errors": 0,
+      "p50_ms": 24.0,
+      "p95_ms": 25.1,
+      "client_stall_ms": 2.2
+    },
+    "gateway": {
+      "requests": 160,
+      "ok": 160,
+      "limited": 0,
+      "other_errors": 0,
+      "p50_ms": 27.4,
+      "p95_ms": 30.8,
+      "client_stall_ms": 2.1
+    },
+    "gateway_double": {
+      "requests": 320,
+      "ok": 320,
+      "limited": 0,
+      "other_errors": 0,
+      "p50_ms": 32.4,
+      "p95_ms": 37.7,
+      "client_stall_ms": 22.3
+    },
+    "overhead_p50_ms": 3.4,
+    "overhead_p95_ms": 5.7,
+    "burst": {
+      "requests": 300,
+      "ok": 122,
+      "limited": 178,
+      "other_errors": 0,
+      "p50_ms": 1696.8,
+      "p95_ms": 3034.1,
+      "client_stall_ms": 813.6,
+      "limit_per_min": 120,
+      "seconds": 3.26,
+      "allowed_at_most": 126
+    },
+    "accounts": {
+      "steady": {
+        "reported": 25623,
+        "metered": 25623,
+        "quota": 25623
+      },
+      "bursty": {
+        "reported": 6498,
+        "metered": 6498,
+        "quota": 6498
+      }
+    },
+    "webhooks": {
+      "jobs": 20,
+      "delivered": 20,
+      "accepted_once": 20,
+      "attempts": 60,
+      "bad_signatures": 0,
+      "p95_s": 1.27
+    }
+  },
+  "neighbours": {
+    "alone": {
+      "quiet": {
+        "requests": 80,
+        "ok": 80,
+        "limited": 0,
+        "other_errors": 0,
+        "p50_ms": 27.8,
+        "p95_ms": 31.4,
+        "client_stall_ms": 2.2
+      }
+    },
+    "flood_limited": {
+      "quiet": {
+        "requests": 80,
+        "ok": 80,
+        "limited": 0,
+        "other_errors": 0,
+        "p50_ms": 32.1,
+        "p95_ms": 468.8,
+        "client_stall_ms": 197.2
+      },
+      "noisy": {
+        "requests": 480,
+        "ok": 67,
+        "limited": 413,
+        "other_errors": 0,
+        "p50_ms": 5.4,
+        "p95_ms": 598.9,
+        "client_stall_ms": 197.2
+      }
+    },
+    "flood_unlimited": {
+      "quiet": {
+        "requests": 80,
+        "ok": 47,
+        "limited": 0,
+        "other_errors": 33,
+        "p50_ms": 1976.3,
+        "p95_ms": 4791.5,
+        "client_stall_ms": 2398.5
+      },
+      "noisy": {
+        "requests": 480,
+        "ok": 331,
+        "limited": 0,
+        "other_errors": 149,
+        "p50_ms": 2810.1,
+        "p95_ms": 4845.6,
+        "client_stall_ms": 2398.5
+      }
+    },
+    "accounts": {
+      "quiet": {
+        "reported": 10813,
+        "metered": 10813,
+        "quota": 10813
+      },
+      "limited": {
+        "reported": 3487,
+        "metered": 3487,
+        "quota": 3487
+      },
+      "free": {
+        "reported": 17751,
+        "metered": 17751,
+        "quota": 17751
+      }
+    }
+  }
+}

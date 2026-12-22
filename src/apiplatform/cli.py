@@ -89,7 +89,7 @@ def smoke(port: int = 18110) -> None:
 
 
 @app.command()
-def bench(out: Path = Path("reports/bench.json"), port: int = 18120) -> None:
+def bench(out: Path = Path("runs/bench.json"), port: int = 18120) -> None:
     """Measure overhead, isolation, limits, metering and webhooks. Takes about a minute."""
     from apiplatform.bench import markdown, run
 
