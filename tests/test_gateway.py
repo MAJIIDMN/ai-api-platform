@@ -253,3 +253,17 @@ async def test_a_crash_is_a_500_without_details(platform, monkeypatch):
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "internal_error"
     assert "secret" not in response.text
+
+
+async def test_made_up_keys_do_not_push_working_keys_out_of_the_cache(platform, monkeypatch):
+    monkeypatch.setattr("apiplatform.gateway.auth._MAX_KEYS", 3)
+    _, acme = await platform.tenant()
+    await acme.get("/v1/models")
+    for i in range(6):
+        assert (await platform.client(f"ak_{i}_x").get("/v1/models")).status_code == 401
+
+    async def unreachable(*_):
+        raise AssertionError("the key was looked up again")
+
+    monkeypatch.setattr("apiplatform.clients.IdentityClient.verify_key", unreachable)
+    assert (await acme.get("/v1/models")).status_code == 200
