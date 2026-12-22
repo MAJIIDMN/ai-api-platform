@@ -25,6 +25,7 @@ from apiplatform.contracts import (
     EmbeddingResponse,
     ErrorResponse,
     Job,
+    JobSummary,
     ModelList,
     NewJob,
     NewKey,
@@ -41,7 +42,7 @@ from apiplatform.contracts import (
     User,
     WebhookSecret,
 )
-from apiplatform.core.errors import ApiError, not_found
+from apiplatform.core.errors import ApiError, not_found, unauthorized
 from apiplatform.core.http import Lifecycle, bearer, create_service, require_token
 from apiplatform.core.telemetry import Telemetry
 from apiplatform.gateway.auth import Authenticator
@@ -211,7 +212,11 @@ def _job_routes(edge: Edge, services: Services, allow_private_webhooks: bool) ->
         caller: Caller,
         idempotency_key: Annotated[
             str | None,
-            Header(max_length=200, description="Repeat it to get the first job back (200)."),
+            Header(
+                min_length=1,
+                max_length=200,
+                description="Repeat it to get the first job back (200). Limits apply all the same.",
+            ),
         ] = None,
     ) -> Job:
         """Queue one summary per document. The whole job counts as one request."""
@@ -250,8 +255,8 @@ def _job_routes(edge: Edge, services: Services, allow_private_webhooks: bool) ->
     @api.get("/jobs")
     async def list_jobs(
         caller: Caller, limit: Annotated[int, Query(ge=1, le=100)] = 20
-    ) -> list[Job]:
-        """The newest jobs first."""
+    ) -> list[JobSummary]:
+        """The newest jobs first, without their documents' results."""
         return await services.jobs.recent(caller.tenant_id, limit)
 
     @api.get("/jobs/{job_id}")
@@ -381,7 +386,9 @@ def create_app(
     edge = Edge(
         Authenticator(services.identity, ttl_s=key_cache_ttl_s, clock=clock), limits, telemetry
     )
-    admin = require_token(admin_token, bearer, "Send the admin token as a bearer token.")
+    admin = require_token(
+        admin_token, bearer, unauthorized("Send the admin token as a bearer token.")
+    )
     app = create_service(
         "gateway",
         telemetry=telemetry,

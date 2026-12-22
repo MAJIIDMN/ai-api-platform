@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, Double, Integer, MetaData, String, Table, select
+from sqlalchemy import BigInteger, Column, Double, Integer, MetaData, String, Table, select
 
 from apiplatform.contracts import IngestResult, UsageEvent, UsageHour, UsageReport, UsageTotals
 from apiplatform.core.db import Database, insert_new, upsert
@@ -29,9 +29,9 @@ usage_hourly = Table(
     Column("hour", Integer, primary_key=True, autoincrement=False),
     Column("kind", String, primary_key=True),
     Column("model", String, primary_key=True),
-    Column("requests", Integer, nullable=False),
-    Column("prompt_tokens", Integer, nullable=False),
-    Column("completion_tokens", Integer, nullable=False),
+    Column("requests", BigInteger, nullable=False),
+    Column("prompt_tokens", BigInteger, nullable=False),
+    Column("completion_tokens", BigInteger, nullable=False),
 )
 _SUMS = ("requests", "prompt_tokens", "completion_tokens")
 

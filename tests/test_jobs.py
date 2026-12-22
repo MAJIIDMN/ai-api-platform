@@ -126,7 +126,8 @@ async def test_jobs_are_private_to_their_tenant(platform):
     created = (await acme.post("/v1/jobs", json=job())).json()
     assert (await other.get(f"/v1/jobs/{created['id']}")).status_code == 404
     assert (await other.get("/v1/jobs")).json() == []
-    assert [j["id"] for j in (await acme.get("/v1/jobs")).json()] == [created["id"]]
+    [listed] = (await acme.get("/v1/jobs")).json()
+    assert listed["id"] == created["id"] and "items" not in listed
 
 
 async def test_jobs_need_their_scope(platform):

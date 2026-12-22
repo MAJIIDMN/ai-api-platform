@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class Contract(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    # hide_input_in_errors: a logged validation error must not print prompts or answers.
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
 
 class ErrorDetail(BaseModel):
@@ -37,9 +38,11 @@ Name = Annotated[str, Field(min_length=1, max_length=100)]
 
 
 class Limits(Contract):
-    requests_per_min: int = Field(60, ge=1)
-    tokens_per_min: int = Field(20_000, ge=1)
-    monthly_tokens: int = Field(1_000_000, ge=0, description="Quota per calendar month, UTC.")
+    requests_per_min: int = Field(60, ge=1, le=10**9)
+    tokens_per_min: int = Field(20_000, ge=1, le=10**9)
+    monthly_tokens: int = Field(
+        1_000_000, ge=0, le=10**15, description="Quota per calendar month, UTC."
+    )
 
 
 class NewTenant(Contract):
@@ -289,13 +292,16 @@ class WebhookStatus(Contract):
     last_error: str | None
 
 
-class Job(Contract):
+class JobSummary(Contract):
     id: str
     type: Literal["summarize"]
     state: JobState = Field(description="`failed` when at least one document failed for good.")
     model: str
     created_at: datetime
     finished_at: datetime | None
+    webhook: WebhookStatus | None
+
+
+class Job(JobSummary):
     usage: TokenUsage
     items: list[JobItem]
-    webhook: WebhookStatus | None

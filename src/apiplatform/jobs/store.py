@@ -12,6 +12,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -30,7 +31,15 @@ from sqlalchemy import (
     update,
 )
 
-from apiplatform.contracts import Job, JobItem, NewJob, SubmitJob, TokenUsage, WebhookStatus
+from apiplatform.contracts import (
+    Job,
+    JobItem,
+    JobSummary,
+    NewJob,
+    SubmitJob,
+    TokenUsage,
+    WebhookStatus,
+)
 from apiplatform.core.db import Database, insert_new
 from apiplatform.core.errors import conflict, not_found
 
@@ -182,11 +191,11 @@ class JobStore:
                 raise not_found("Job")
             return self._view(db, row)
 
-    def recent(self, tenant_id: str, limit: int) -> list[Job]:
+    def recent(self, tenant_id: str, limit: int) -> list[JobSummary]:
         query = select(jobs).where(jobs.c.tenant_id == tenant_id)
         with self._db.read() as db:
             rows = db.execute(query.order_by(jobs.c.created_at.desc()).limit(limit)).all()
-            return [self._view(db, row) for row in rows]
+            return [JobSummary(**_summary(db, row)) for row in rows]
 
     def claim(self, limit: int) -> list[ClaimedItem]:
         """Lease up to `limit` documents that are due, oldest first."""
@@ -361,32 +370,31 @@ class JobStore:
 
     @staticmethod
     def _view(db, job) -> Job:
-        rows = db.execute(
-            select(items).where(items.c.job_id == job.id).order_by(items.c.index)
-        ).all()
-        hook = db.execute(select(webhooks).where(webhooks.c.job_id == job.id)).first()
-        prompt = sum(row.prompt_tokens for row in rows)
-        completion = sum(row.completion_tokens for row in rows)
-        names = ("index", "state", "attempts", "output", "error")
+        c = items.c
+        shown = (c.index, c.state, c.attempts, c.output, c.error)
+        query = select(*shown).where(c.job_id == job.id).order_by(c.index)
+        sums = select(func.sum(c.prompt_tokens), func.sum(c.completion_tokens))
+        prompt, completion = db.execute(sums.where(c.job_id == job.id)).one()
         return Job(
-            id=job.id,
-            type=job.type,
-            state=job.state,
-            model=job.model,
-            created_at=_when(job.created_at),
-            finished_at=_when(job.finished_at),
+            **_summary(db, job),
             usage=TokenUsage(
                 prompt_tokens=prompt,
                 completion_tokens=completion,
                 total_tokens=prompt + completion,
             ),
-            items=[JobItem(**{name: row._mapping[name] for name in names}) for row in rows],
-            webhook=hook
-            and WebhookStatus(
-                id=hook.id,
-                url=hook.url,
-                state=hook.state,
-                attempts=hook.attempts,
-                last_error=hook.last_error,
-            ),
+            items=[JobItem(**row._mapping) for row in db.execute(query)],
         )
+
+
+def _summary(db, job) -> dict[str, Any]:
+    hook = db.execute(select(webhooks).where(webhooks.c.job_id == job.id)).first()
+    names = WebhookStatus.model_fields
+    return {
+        "id": job.id,
+        "type": job.type,
+        "state": job.state,
+        "model": job.model,
+        "created_at": _when(job.created_at),
+        "finished_at": _when(job.finished_at),
+        "webhook": WebhookStatus(**{n: getattr(hook, n) for n in names}) if hook else None,
+    }

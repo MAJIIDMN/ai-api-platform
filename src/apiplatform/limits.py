@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 
 from gatewaykit.limits import TokenBucket
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     Double,
@@ -49,7 +50,7 @@ quota_usage = Table(
     metadata,
     Column("tenant_id", String, primary_key=True),
     Column("month", Integer, primary_key=True, autoincrement=False),
-    Column("tokens", Integer, nullable=False),
+    Column("tokens", BigInteger, nullable=False),
 )
 reservations = Table(
     "reservations",
@@ -57,7 +58,7 @@ reservations = Table(
     Column("id", String, primary_key=True),
     Column("tenant_id", String, nullable=False, index=True),
     Column("month", Integer, nullable=False),
-    Column("tokens", Integer, nullable=False),
+    Column("tokens", BigInteger, nullable=False),
     Column("burst", Boolean, nullable=False),
     Column("expires_at", Double, nullable=False),
 )

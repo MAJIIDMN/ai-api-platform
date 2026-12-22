@@ -22,13 +22,14 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from apiplatform import __version__
 from apiplatform.core.background import Loop
-from apiplatform.core.errors import ApiError, unauthorized
+from apiplatform.core.errors import ApiError
 from apiplatform.core.telemetry import CONTENT_TYPE, Telemetry
 
 REQUEST_ID = "x-request-id"
 INTERNAL_AUTH = "x-internal-token"
 TENANT = "x-tenant-id"
 USAGE_ID = "x-usage-id"
+NOT_INTERNAL = "not_internal"
 
 # The request being served, so that calls it makes to other services carry the same id.
 current_request_id: ContextVar[str | None] = ContextVar("current_request_id", default=None)
@@ -66,21 +67,22 @@ def bearer(request: Request) -> str | None:
     return value.strip() or None if scheme.lower() == "bearer" else None
 
 
-def require_token(token: str, read: Callable[[Request], str | None], message: str):
+def require_token(token: str, read: Callable[[Request], str | None], refusal: ApiError):
     """A dependency that compares a shared secret in constant time."""
 
     def check(request: Request) -> None:
         given = read(request) or ""
         if not hmac.compare_digest(given.encode(), token.encode()):
-            raise unauthorized(message)
+            raise refusal
 
     return check
 
 
 def require_internal(token: str):
-    return require_token(
-        token, lambda r: r.headers.get(INTERNAL_AUTH), "Missing or wrong internal token."
+    refusal = ApiError(
+        401, "Missing or wrong internal token.", type="authentication_error", code=NOT_INTERNAL
     )
+    return require_token(token, lambda r: r.headers.get(INTERNAL_AUTH), refusal)
 
 
 class _Edge:

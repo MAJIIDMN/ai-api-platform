@@ -15,7 +15,8 @@ from sqlalchemy.engine import make_url
 
 class Database:
     def __init__(self, url: str, metadata: MetaData, *, synchronous: str = "NORMAL"):
-        self._engine = create_engine(url)
+        # hide_parameters: database errors are logged and would otherwise print documents.
+        self._engine = create_engine(url, hide_parameters=True)
         self._writer = self._engine.execution_options(apiplatform_write=True)
         self._lock: Any = nullcontext()
         if self._engine.dialect.name == "sqlite":

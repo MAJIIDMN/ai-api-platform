@@ -44,7 +44,6 @@ class Server:
 
     url: str
     admin_token: str
-    pid: int = 0
 
     def admin(self, method: str, path: str, body: dict | None = None) -> dict[str, Any]:
         headers = {"Authorization": f"Bearer {self.admin_token}"}
@@ -73,7 +72,7 @@ def platform_process(service: str = "all", port: int = 18110, **settings: Any) -
         url = f"http://{HOST}:{port}"
         try:
             _wait_until_healthy(url, process)
-            yield Server(url, token, process.pid)
+            yield Server(url, token)
         finally:
             process.terminate()
             try:

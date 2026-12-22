@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
+    BigInteger,
     Column,
     Double,
     ForeignKey,
@@ -53,7 +54,7 @@ tenants = Table(
     Column("status", String, nullable=False),
     Column("requests_per_min", Integer, nullable=False),
     Column("tokens_per_min", Integer, nullable=False),
-    Column("monthly_tokens", Integer, nullable=False),
+    Column("monthly_tokens", BigInteger, nullable=False),
     Column("webhook_secret", String, nullable=False),
     Column("created_at", Double, nullable=False),
 )

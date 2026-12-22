@@ -327,16 +327,17 @@
               "anyOf": [
                 {
                   "type": "string",
+                  "minLength": 1,
                   "maxLength": 200
                 },
                 {
                   "type": "null"
                 }
               ],
-              "description": "Repeat it to get the first job back (200).",
+              "description": "Repeat it to get the first job back (200). Limits apply all the same.",
               "title": "Idempotency-Key"
             },
-            "description": "Repeat it to get the first job back (200)."
+            "description": "Repeat it to get the first job back (200). Limits apply all the same."
           }
         ],
         "requestBody": {
@@ -443,7 +444,7 @@
           "jobs"
         ],
         "summary": "List Jobs",
-        "description": "The newest jobs first.",
+        "description": "The newest jobs first, without their documents' results.",
         "operationId": "list_jobs_v1_jobs_get",
         "security": [
           {
@@ -472,7 +473,7 @@
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/Job"
+                    "$ref": "#/components/schemas/JobSummary"
                   },
                   "title": "Response List Jobs V1 Jobs Get"
                 }
@@ -1732,16 +1733,6 @@
             ],
             "title": "Finished At"
           },
-          "usage": {
-            "$ref": "#/components/schemas/TokenUsage"
-          },
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/JobItem"
-            },
-            "type": "array",
-            "title": "Items"
-          },
           "webhook": {
             "anyOf": [
               {
@@ -1751,6 +1742,16 @@
                 "type": "null"
               }
             ]
+          },
+          "usage": {
+            "$ref": "#/components/schemas/TokenUsage"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobItem"
+            },
+            "type": "array",
+            "title": "Items"
           }
         },
         "additionalProperties": false,
@@ -1762,9 +1763,9 @@
           "model",
           "created_at",
           "finished_at",
+          "webhook",
           "usage",
-          "items",
-          "webhook"
+          "items"
         ],
         "title": "Job"
       },
@@ -1822,22 +1823,92 @@
         ],
         "title": "JobItem"
       },
+      "JobSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "const": "summarize",
+            "title": "Type"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "succeeded",
+              "failed"
+            ],
+            "title": "State",
+            "description": "`failed` when at least one document failed for good."
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "webhook": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WebhookStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "state",
+          "model",
+          "created_at",
+          "finished_at",
+          "webhook"
+        ],
+        "title": "JobSummary"
+      },
       "Limits": {
         "properties": {
           "requests_per_min": {
             "type": "integer",
+            "maximum": 1000000000.0,
             "minimum": 1.0,
             "title": "Requests Per Min",
             "default": 60
           },
           "tokens_per_min": {
             "type": "integer",
+            "maximum": 1000000000.0,
             "minimum": 1.0,
             "title": "Tokens Per Min",
             "default": 20000
           },
           "monthly_tokens": {
             "type": "integer",
+            "maximum": 1000000000000000.0,
             "minimum": 0.0,
             "title": "Monthly Tokens",
             "description": "Quota per calendar month, UTC.",

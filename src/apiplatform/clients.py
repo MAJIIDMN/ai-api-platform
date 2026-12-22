@@ -19,6 +19,7 @@ from apiplatform.contracts import (
     EmbeddingResponse,
     IngestResult,
     Job,
+    JobSummary,
     ModelList,
     NewKey,
     NewTenant,
@@ -35,7 +36,14 @@ from apiplatform.contracts import (
     WebhookSecret,
 )
 from apiplatform.core.errors import ApiError, unavailable
-from apiplatform.core.http import INTERNAL_AUTH, REQUEST_ID, TENANT, USAGE_ID, current_request_id
+from apiplatform.core.http import (
+    INTERNAL_AUTH,
+    NOT_INTERNAL,
+    REQUEST_ID,
+    TENANT,
+    USAGE_ID,
+    current_request_id,
+)
 
 T = TypeVar("T")
 
@@ -100,7 +108,7 @@ class _Client:
             message, kind, code = error["message"], error["type"], error["code"]
         except (ValueError, KeyError, TypeError):
             message, kind, code = f"The {self.service} service failed.", "server_error", None
-        if code == "invalid_api_key" and "internal token" in message:
+        if code == NOT_INTERNAL:
             # The caller's key is fine; the platform is misconfigured.
             return unavailable(f"The {self.service} service refused the call.")
         headers = {k: response.headers[k] for k in _PASSED_ON if k in response.headers}
@@ -189,9 +197,11 @@ class JobsClient(_Client):
     async def submit(self, job: SubmitJob) -> Job:
         return await self._call("POST", "/internal/jobs", Job, job)
 
-    async def recent(self, tenant_id: str, limit: int) -> list[Job]:
+    async def recent(self, tenant_id: str, limit: int) -> list[JobSummary]:
         headers, params = {TENANT: tenant_id}, {"limit": limit}
-        return await self._call("GET", "/internal/jobs", list[Job], headers=headers, params=params)
+        return await self._call(
+            "GET", "/internal/jobs", list[JobSummary], headers=headers, params=params
+        )
 
     async def get(self, tenant_id: str, job_id: str) -> Job:
         return await self._call("GET", f"/internal/jobs/{job_id}", Job, headers={TENANT: tenant_id})
