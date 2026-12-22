@@ -1,0 +1,16 @@
+name: openai-compatible
+description: Any OpenAI-compatible upstream (OpenAI, vLLM, Ollama). The key is read from the environment.
+
+providers:
+  upstream: {impl: openai_compat, base_url: https://api.openai.com/v1, api_key_env: OPENAI_API_KEY}
+
+models:
+  # Replace UPSTREAM_MODEL with a model id your provider serves.
+  chat:
+    targets:
+      - {provider: upstream, model: UPSTREAM_MODEL}
+
+resilience: {max_retries: 1, backoff_base_s: 0.2, timeout_s: 25}
+cache: {exact: false, semantic: null}
+limits: {require_key: false}
+usage: {impl: none}

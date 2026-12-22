@@ -1,0 +1,20 @@
+name: offline
+description: >
+  One fake provider that echoes the last user message, cut at max_tokens. Deterministic, needs no
+  key and no network. Swap `providers` for a real upstream (see configs/openai.example.yaml).
+
+providers:
+  local: {impl: fake, mode: echo, latency_ms: 20}
+
+models:
+  demo-chat:
+    targets:
+      - {provider: local, model: demo-chat}
+
+resilience: {max_retries: 1, backoff_base_s: 0.05, timeout_s: 20}
+
+# Answers must not be shared between tenants, and this gateway cannot tell tenants apart.
+cache: {exact: false, semantic: null}
+# Keys, limits and usage belong to the platform around it.
+limits: {require_key: false}
+usage: {impl: none}
