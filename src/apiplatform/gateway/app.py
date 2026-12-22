@@ -10,6 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response
+from fastapi.security import HTTPBearer
 from gatewaykit.core.schemas import estimate_tokens
 
 from apiplatform.clients import IdentityClient, InferenceClient, JobsClient, MeteringClient
@@ -22,6 +23,7 @@ from apiplatform.contracts import (
     CreatedTenant,
     EmbeddingRequest,
     EmbeddingResponse,
+    ErrorResponse,
     Job,
     ModelList,
     NewJob,
@@ -54,6 +56,35 @@ TenantId = Annotated[str, Path(pattern=r"^ten_[0-9a-f]{32}$")]
 
 
 JOB_RESERVATION_S = 7 * 86_400.0
+
+# Only for the OpenAPI document; `Authenticator` and `require_token` do the checking.
+_API_KEY = HTTPBearer(scheme_name="ApiKey", description="A tenant's API key.", auto_error=False)
+_ADMIN = HTTPBearer(scheme_name="AdminToken", description="The operator.", auto_error=False)
+_LIMIT_HEADERS = {
+    "Retry-After": {
+        "description": "Seconds until the call can succeed.",
+        "schema": {"type": "integer"},
+    }
+} | {
+    f"X-RateLimit-{part}-{what}": {"schema": {"type": "integer"}}
+    for what in ("Requests", "Tokens", "Quota")
+    for part in ("Limit", "Remaining", "Reset")
+}
+_ERRORS = {"4XX": {"model": ErrorResponse, "description": "The request was refused."}}
+_LIMITED = {
+    429: {
+        "model": ErrorResponse,
+        "description": "A rate limit or the monthly quota is reached.",
+        "headers": _LIMIT_HEADERS,
+    }
+}
+
+
+def _router(tag: str, prefix: str = "/v1", scheme: HTTPBearer = _API_KEY, **kwargs) -> APIRouter:
+    dependencies = [Depends(scheme), *kwargs.pop("dependencies", [])]
+    return APIRouter(
+        prefix=prefix, tags=[tag], responses=_ERRORS, dependencies=dependencies, **kwargs
+    )
 
 
 @dataclass
@@ -129,9 +160,9 @@ class Services:
 
 
 def _model_routes(edge: Edge, services: Services) -> APIRouter:
-    api = APIRouter(prefix="/v1", tags=["models"])
+    api = _router("models")
 
-    @api.post("/chat/completions")
+    @api.post("/chat/completions", responses=_LIMITED)
     async def create_chat_completion(
         body: ChatRequest,
         response: Response,
@@ -145,7 +176,7 @@ def _model_routes(edge: Edge, services: Services) -> APIRouter:
         response.headers.update(grant.headers)
         return answer
 
-    @api.post("/embeddings")
+    @api.post("/embeddings", responses=_LIMITED)
     async def create_embeddings(
         body: EmbeddingRequest,
         response: Response,
@@ -168,10 +199,12 @@ def _model_routes(edge: Edge, services: Services) -> APIRouter:
 
 
 def _job_routes(edge: Edge, services: Services, allow_private_webhooks: bool) -> APIRouter:
-    api = APIRouter(prefix="/v1", tags=["jobs"])
+    api = _router("jobs")
     Caller = Annotated[Principal, Depends(edge.needs(Scope.JOBS))]
 
-    @api.post("/jobs", status_code=202, responses={200: {"description": "Repeated call"}})
+    @api.post(
+        "/jobs", status_code=202, responses={200: {"description": "Repeated call"}, **_LIMITED}
+    )
     async def create_job(
         body: NewJob,
         response: Response,
@@ -229,7 +262,7 @@ def _job_routes(edge: Edge, services: Services, allow_private_webhooks: bool) ->
 
 
 def _usage_routes(edge: Edge, services: Services, clock: Callable[[], float]) -> APIRouter:
-    api = APIRouter(prefix="/v1", tags=["usage"])
+    api = _router("usage")
 
     @api.get("/usage")
     async def get_usage(
@@ -262,7 +295,7 @@ def _usage_routes(edge: Edge, services: Services, clock: Callable[[], float]) ->
 
 
 def _key_routes(edge: Edge, services: Services) -> APIRouter:
-    api = APIRouter(prefix="/v1", tags=["keys"])
+    api = _router("keys")
     Caller = Annotated[Principal, Depends(edge.needs(Scope.KEYS_WRITE))]
 
     async def own_key(caller: Principal, key_id: str) -> ApiKey:
@@ -304,7 +337,7 @@ def _key_routes(edge: Edge, services: Services) -> APIRouter:
 
 
 def _admin_routes(identity: IdentityClient, auth: Callable) -> APIRouter:
-    api = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(auth)])
+    api = _router("admin", "/admin", _ADMIN, dependencies=[Depends(auth)])
 
     @api.post("/tenants", status_code=201)
     async def create_tenant(body: NewTenant) -> CreatedTenant:

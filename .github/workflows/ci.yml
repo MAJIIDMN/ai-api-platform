@@ -23,3 +23,5 @@ jobs:
         run: make lint
       - name: Test
         run: make test
+      - name: Smoke run (fake model, no network)
+        run: make smoke

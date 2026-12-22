@@ -12,24 +12,26 @@ from tests.platform import PlatformUnderTest
 
 pytestmark = pytest.mark.anyio
 NOW = 1_614_265_330
-SECRET = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
+SIGNING_KEY = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw"
 BODY = b'{"test": 2432232314}'
 
 
 async def test_the_signature_matches_the_standard_webhooks_example():
     """The worked example of https://www.standardwebhooks.com, not computed by this code."""
-    headers = sign(SECRET, "msg_p5jXN8AQM9LWM0D4loKWxJek", NOW, BODY)
+    headers = sign(SIGNING_KEY, "msg_p5jXN8AQM9LWM0D4loKWxJek", NOW, BODY)
     assert headers["webhook-signature"] == "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
     assert headers["webhook-timestamp"] == str(NOW)
 
 
 async def test_a_valid_webhook_returns_its_payload():
-    headers = sign(SECRET, "msg_1", NOW, BODY)
-    assert verify(SECRET, headers, BODY, now=NOW + 299) == json.loads(BODY)
+    headers = sign(SIGNING_KEY, "msg_1", NOW, BODY)
+    assert verify(SIGNING_KEY, headers, BODY, now=NOW + 299) == json.loads(BODY)
     shouting = {name.title(): value for name, value in headers.items()}
-    assert verify(SECRET, shouting, BODY, now=NOW)
+    assert verify(SIGNING_KEY, shouting, BODY, now=NOW)
     both = {**headers, "webhook-signature": "v1,b2xk " + headers["webhook-signature"]}
-    assert verify(SECRET, both, BODY, now=NOW), "one good signature is enough during a rotation"
+    assert verify(SIGNING_KEY, both, BODY, now=NOW), (
+        "one good signature is enough during a rotation"
+    )
 
 
 @pytest.mark.parametrize(
@@ -58,15 +60,15 @@ async def test_a_valid_webhook_returns_its_payload():
     ],
 )
 async def test_forged_and_replayed_webhooks_are_refused(change, body, now):
-    headers = {**sign(SECRET, "msg_1", NOW, BODY), **change}
+    headers = {**sign(SIGNING_KEY, "msg_1", NOW, BODY), **change}
     with pytest.raises(WebhookVerificationError):
-        verify(SECRET, headers, body, now=now)
+        verify(SIGNING_KEY, headers, body, now=now)
 
 
 async def test_another_tenants_secret_does_not_verify():
     headers = sign("whsec_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "msg_1", NOW, BODY)
     with pytest.raises(WebhookVerificationError):
-        verify(SECRET, headers, BODY, now=NOW)
+        verify(SIGNING_KEY, headers, BODY, now=NOW)
 
 
 @pytest.mark.parametrize(

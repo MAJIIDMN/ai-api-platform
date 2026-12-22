@@ -13,6 +13,17 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class ErrorDetail(BaseModel):
+    message: str
+    type: str
+    param: str | None
+    code: str | None = Field(description="Stable name of the error, for programs.")
+
+
+class ErrorResponse(BaseModel):
+    error: ErrorDetail
+
+
 class Scope(StrEnum):
     CHAT = "chat"
     EMBEDDINGS = "embeddings"

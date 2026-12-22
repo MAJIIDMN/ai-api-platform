@@ -3,7 +3,9 @@ unexport PYTHONPATH
 # --no-sync: keep what `make setup` installed.
 RUN := uv run --no-sync
 
-.PHONY: setup hooks test lint format clean
+PORT ?= 18080
+
+.PHONY: setup hooks test lint format openapi smoke serve seed clean
 
 setup:            ## project + gatewaykit (pinned tag) + dev tools
 	uv sync --frozen
@@ -21,6 +23,18 @@ lint:
 format:
 	$(RUN) ruff check --fix src tests
 	$(RUN) ruff format src tests
+
+openapi:          ## regenerate docs/openapi.json
+	$(RUN) apiplatform openapi
+
+smoke:            ## start the platform on 127.0.0.1:18110, walk one tenant through it, stop it
+	timeout 120 $(RUN) apiplatform smoke
+
+serve:            ## all services in one process on 127.0.0.1:$(PORT); needs APIPLATFORM_ADMIN_TOKEN
+	$(RUN) apiplatform serve all --port $(PORT)
+
+seed:             ## create a demo tenant and key on the running server
+	@$(RUN) apiplatform seed --url http://127.0.0.1:$(PORT)
 
 clean:            ## remove databases and run outputs
 	rm -rf runs
