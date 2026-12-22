@@ -114,6 +114,9 @@ def resolver(*addresses):
         "::ffff:10.0.0.5",
         "64:ff9b::a00:5",
         "2002:a00:5::1",
+        "::10.0.0.5",
+        "::ffff:0:10.0.0.5",
+        "fec0::1",
     ],
 )
 async def test_a_name_that_resolves_to_a_private_address_is_blocked(address):
@@ -121,6 +124,11 @@ async def test_a_name_that_resolves_to_a_private_address_is_blocked(address):
         await pin("https://hook.example/x", resolver(address))
     with pytest.raises(BlockedAddress):
         await pin("https://hook.example/x", resolver("93.184.215.14", address))
+
+
+async def test_a_public_ipv6_address_is_allowed():
+    target = await pin("https://hook.example/x", resolver("2606:4700::1111"))
+    assert target.url.host == "2606:4700::1111"
 
 
 async def test_the_connection_goes_to_the_address_that_was_checked():

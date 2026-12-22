@@ -13,7 +13,7 @@ import httpx
 from apiplatform.core.errors import ApiError, bad_request
 
 Resolver = Callable[[str, int], Awaitable[list[str]]]
-_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_GLOBAL_UNICAST = ipaddress.ip_network("2000::/3")
 
 
 class BlockedAddress(Exception):
@@ -29,8 +29,8 @@ class Target:
 
 def is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address.partition("%")[0])
-    # These IPv6 forms carry an IPv4 address that the global check does not look at.
-    if ip.version == 6 and (ip.ipv4_mapped or ip.sixtofour or ip.teredo or ip in _NAT64):
+    # Outside 2000::/3, and in 6to4 and Teredo, an IPv6 address can stand for a private IPv4 one.
+    if ip.version == 6 and (ip not in _GLOBAL_UNICAST or ip.sixtofour or ip.teredo):
         return False
     return ip.is_global and not ip.is_multicast
 
