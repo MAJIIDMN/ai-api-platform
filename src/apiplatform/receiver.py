@@ -20,6 +20,7 @@ class Receiver:
     ):
         self.secret = secret
         self.accepted: dict[str, Any] = {}
+        self.accepted_at: dict[str, float] = {}
         self.attempts = 0
         self.rejected = 0
         self._seen: Counter[str] = Counter()
@@ -39,4 +40,5 @@ class Receiver:
                 return Response(status_code=503)
             # The same message can arrive twice; storing it by id keeps one copy.
             self.accepted[message_id] = payload
+            self.accepted_at.setdefault(message_id, clock())
             return Response(status_code=204)

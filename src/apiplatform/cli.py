@@ -45,7 +45,7 @@ def serve(
 def openapi_document() -> str:
     """The public API as JSON. Building it needs a platform, so one is made in a temporary place."""
     with tempfile.TemporaryDirectory() as data:
-        settings = Settings(_env_file=None, data_dir=data, admin_token="only-to-build-the-app")
+        settings = Settings(_env_file=None, data_dir=data, admin_token="placeholder-placeholder")
         document = build_platform(settings).app.openapi()
     return json.dumps(document, indent=2) + "\n"
 
@@ -80,6 +80,14 @@ def smoke(port: int = 18110) -> None:
     except SmokeFailure as e:
         typer.echo(f"FAILED  {e}", err=True)
         raise typer.Exit(1) from e
+
+
+@app.command()
+def bench(out: Path = Path("reports/bench.json"), port: int = 18120) -> None:
+    """Measure overhead, isolation, limits, metering and webhooks. Takes about a minute."""
+    from apiplatform.bench import markdown, run
+
+    typer.echo(markdown(run(out, port)))
 
 
 if __name__ == "__main__":

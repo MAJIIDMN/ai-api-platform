@@ -5,7 +5,7 @@ RUN := uv run --no-sync
 
 PORT ?= 18080
 
-.PHONY: setup hooks test lint format openapi smoke serve seed clean
+.PHONY: setup hooks test lint format openapi smoke serve seed bench clean
 
 setup:            ## project + gatewaykit (pinned tag) + dev tools
 	uv sync --frozen
@@ -29,6 +29,9 @@ openapi:          ## regenerate docs/openapi.json
 
 smoke:            ## start the platform on 127.0.0.1:18110, walk one tenant through it, stop it
 	timeout 120 $(RUN) apiplatform smoke
+
+bench:            ## load, isolation and accuracy on this machine, about a minute -> reports/bench.json
+	timeout 240 $(RUN) apiplatform bench
 
 serve:            ## all services in one process on 127.0.0.1:$(PORT); needs APIPLATFORM_ADMIN_TOKEN
 	$(RUN) apiplatform serve all --port $(PORT)
