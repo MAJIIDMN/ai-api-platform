@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from gatewaykit.config import GatewayConfig
@@ -36,6 +38,7 @@ class ModelService:
         embedding_dim: int,
         max_concurrency: int,
         max_queue: int,
+        clock: Callable[[], float] = time.time,
     ):
         if config.cache.exact or config.cache.semantic is not None:
             raise ValueError("turn the cache off: gatewaykit would share answers between tenants")
@@ -48,6 +51,7 @@ class ModelService:
         self._embedder = EMBEDDERS.create({"impl": "hashing", "dim": embedding_dim})
         self._embedding_model = embedding_model
         self._outbox = outbox
+        self._clock = clock
         self._slots = Bulkhead(max_concurrency, max_queue, "The model")
 
     async def aclose(self) -> None:
@@ -105,6 +109,6 @@ class ModelService:
             model=model,
             prompt_tokens=prompt,
             completion_tokens=completion,
-            occurred_at=datetime.now(UTC),
+            occurred_at=datetime.fromtimestamp(self._clock(), UTC),
         )
         await asyncio.to_thread(self._outbox.add, event)

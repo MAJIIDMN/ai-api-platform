@@ -1,5 +1,7 @@
 import pytest
 
+from tests.platform import PlatformUnderTest
+
 
 @pytest.fixture
 def anyio_backend():
@@ -22,3 +24,10 @@ class Clock:
 @pytest.fixture
 def clock():
     return Clock()
+
+
+@pytest.fixture
+async def platform(tmp_path, clock):
+    under_test = PlatformUnderTest(tmp_path, clock)
+    yield under_test
+    await under_test.close()

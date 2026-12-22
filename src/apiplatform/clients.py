@@ -33,7 +33,7 @@ from apiplatform.contracts import (
     WebhookSecret,
 )
 from apiplatform.core.errors import ApiError, unavailable
-from apiplatform.core.http import INTERNAL_AUTH, TENANT, USAGE_ID
+from apiplatform.core.http import INTERNAL_AUTH, REQUEST_ID, TENANT, USAGE_ID, current_request_id
 
 T = TypeVar("T")
 
@@ -71,6 +71,8 @@ class _Client:
         params: dict[str, Any] | None = None,
     ) -> T:
         headers = {"content-type": "application/json", **(headers or {})}
+        if request_id := current_request_id.get():
+            headers[REQUEST_ID] = request_id
         content = body.model_dump_json() if body is not None else None
         try:
             response = await self._http.request(

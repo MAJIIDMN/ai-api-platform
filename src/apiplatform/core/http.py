@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +29,9 @@ REQUEST_ID = "x-request-id"
 INTERNAL_AUTH = "x-internal-token"
 TENANT = "x-tenant-id"
 USAGE_ID = "x-usage-id"
+
+# The request being served, so that calls it makes to other services carry the same id.
+current_request_id: ContextVar[str | None] = ContextVar("current_request_id", default=None)
 
 log = logging.getLogger("apiplatform.http")
 
@@ -126,9 +130,11 @@ class _Edge:
                 MutableHeaders(scope=message)[REQUEST_ID] = request_id
             await send(message)
 
+        outer = current_request_id.set(request_id)
         try:
             await self.app(scope, limited_receive, tagged_send)
         finally:
+            current_request_id.reset(outer)
             route = scope.get("route")
             self.telemetry.request_done(
                 service=self.service,
@@ -159,6 +165,7 @@ def create_service(
     app = FastAPI(
         title=f"ai-api-platform {service}", version=__version__, lifespan=lifecycle, **fastapi
     )
+    app.state.lifecycle = lifecycle
     app.add_middleware(
         _Edge,
         service=service,

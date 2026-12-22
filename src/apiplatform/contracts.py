@@ -227,3 +227,14 @@ class UsageReport(Contract):
     end: datetime
     totals: UsageTotals
     hours: list[UsageHour]
+
+
+class QuotaStatus(Contract):
+    limit: int
+    used: int = Field(description="Tokens settled this month.")
+    reserved: int = Field(description="Tokens held by calls and jobs in flight.")
+    resets_at: datetime
+
+
+class TenantUsage(UsageReport):
+    quota: QuotaStatus
