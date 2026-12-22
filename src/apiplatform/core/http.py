@@ -25,7 +25,7 @@ from apiplatform.core.errors import ApiError, unauthorized
 from apiplatform.core.telemetry import CONTENT_TYPE, Telemetry
 
 REQUEST_ID = "x-request-id"
-INTERNAL_TOKEN = "x-internal-token"
+INTERNAL_AUTH = "x-internal-token"
 TENANT = "x-tenant-id"
 USAGE_ID = "x-usage-id"
 
@@ -75,7 +75,7 @@ def require_token(token: str, read: Callable[[Request], str | None], message: st
 
 def require_internal(token: str):
     return require_token(
-        token, lambda r: r.headers.get(INTERNAL_TOKEN), "Missing or wrong internal token."
+        token, lambda r: r.headers.get(INTERNAL_AUTH), "Missing or wrong internal token."
     )
 
 
